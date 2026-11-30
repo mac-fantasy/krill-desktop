@@ -28,8 +28,10 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     }
     private func updateStatus() {
         guard let button = statusItem.button else { return }
-        button.image = MenuBarIcon.image(percent: store.percent, needsLogin: store.needsLogin, isStale: store.isStale)
-        button.title = store.preferences.showPercentage ? " " + store.menuText : ""
+        let tint = store.hasCycleWarning ? NSColor(store.accent.color) : nil
+        button.image = MenuBarIcon.image(percent: store.percent, needsLogin: store.needsLogin, isStale: store.isStale, tint: tint)
+        button.attributedTitle = NSAttributedString(string: store.preferences.showPercentage ? " " + store.menuText : "",
+                                                    attributes: [.foregroundColor: tint ?? NSColor.labelColor])
         button.toolTip = store.menuTooltip
         button.setAccessibilityValue(store.menuTooltip)
         popover.behavior = store.preferences.panelPinned ? .applicationDefined : .transient

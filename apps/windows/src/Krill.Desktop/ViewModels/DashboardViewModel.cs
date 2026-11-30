@@ -10,15 +10,22 @@ namespace Krill.Desktop.ViewModels;
 public sealed record DashboardActions(Func<Task> Login, Func<Task> Refresh, Action<string> OpenWebsite,
     Action SignOut, Action Exit, Action PreferencesChanged, Action<long> MarkAnnouncementRead, Action ShowDemo);
 
-public sealed record SubscriptionCard(Subscription Source, QuotaProjection Quota, SubscriptionAvailability Availability)
+public sealed class SubscriptionCard(Subscription source, QuotaProjection quota, SubscriptionAvailability availability) : ObservableObject
 {
+    public Subscription Source { get; } = source;
+    public QuotaProjection Quota { get; } = quota;
+    public SubscriptionAvailability Availability { get; } = availability;
+    public CycleReminder? Reminder { get; private set; }
+    private string _accent = "#7CE3CD";
+    private string _reminderText = "";
     public RequestCountQuota? SharedRequests { get; init; }
     public bool IsRequestCount => Source.Plan.BillingType == "request_count";
     public RequestQuotaWindow[] RequestWindows => AccountDetails.Windows(SharedRequests, Source.Plan);
     public string RequestCycle => AccountDetails.Cycle(SharedRequests);
     public bool IsActive => Availability == SubscriptionAvailability.Available;
     public double Opacity => IsActive ? 1 : 0.55;
-    public string Accent => IsActive ? "#7CE3CD" : "#91A6B2";
+    public string Accent => _accent;
+    public string ReminderText => _reminderText;
     public long Id => Source.SubscriptionId;
     public string Name => Source.Plan.Name;
     public string Cycle => Quota.Cycle;
@@ -31,6 +38,12 @@ public sealed record SubscriptionCard(Subscription Source, QuotaProjection Quota
     public string State => SubscriptionSelection.Label(Availability);
     public double Percent => Quota.Percent ?? 0;
     public bool HasForwarded => Quota.Forwarded > 0;
+    public void AdvanceTime(DateTimeOffset now)
+    {
+        Reminder = CycleReminder.From(Source, SharedRequests, now);
+        SetProperty(ref _accent, IsActive ? Reminder?.AccentHex(Quota.Percent is < 20) ?? (Quota.Percent is < 20 ? "#F3BC73" : "#7CE3CD") : "#91A6B2", nameof(Accent));
+        SetProperty(ref _reminderText, Reminder?.Text ?? "", nameof(ReminderText));
+    }
 }
 
 public sealed record AnnouncementCard(long Id, string Title, string Summary, string Date, bool IsUnread);
@@ -124,6 +137,7 @@ public partial class DashboardViewModel : ObservableObject
     [ObservableProperty] private string orbText = "登录";
     [ObservableProperty] private string orbCaption = "KRILL";
     [ObservableProperty] private string accentColor = "#7CE3CD";
+    [ObservableProperty] private string cycleReminderText = "";
     [ObservableProperty] private string planCountText = "全部套餐";
     [ObservableProperty] private string unreadText = "最新动态";
     [ObservableProperty] private string requestsText = "—";
@@ -141,7 +155,7 @@ public partial class DashboardViewModel : ObservableObject
     [ObservableProperty] private bool startWithWindows;
     [ObservableProperty] private int refreshSeconds;
 
-    public string OrbTooltip => $"Krill Desktop\n{PrimaryPlanName}\n{PrimaryCycle}：{PrimaryRemaining}\n{PrimaryReset}\n{LastUpdatedText}";
+    public string OrbTooltip => $"Krill Desktop\n{PrimaryPlanName}\n{PrimaryCycle}：{PrimaryRemaining}\n{PrimaryReset}\n{CycleReminderText}\n{LastUpdatedText}";
     public bool ShowWelcome => !HasData && SelectedTab != 4;
 
     partial void OnSelectedTabChanged(int value) => OnPropertyChanged(nameof(ShowWelcome));
@@ -188,6 +202,7 @@ public partial class DashboardViewModel : ObservableObject
         {
             var card = new SubscriptionCard(subscription, QuotaProjection.From(subscription, response.RequestCountQuota), SubscriptionSelection.Availability(subscription, now))
             { SharedRequests = response.RequestCountQuota };
+            card.AdvanceTime(now);
             Plans.Add(card); if (card.IsActive) SelectablePlans.Add(card);
         }
         SelectedPlan = SelectablePlans.FirstOrDefault(x => x.Id == selected?.SubscriptionId);
@@ -207,6 +222,8 @@ public partial class DashboardViewModel : ObservableObject
         var time = now ?? DateTimeOffset.UtcNow;
         if (_subscriptions is not null && _nextSubscriptionTransition <= time) ApplySubscriptions(_subscriptions, time);
         if (_resetCards is not null && _nextResetCardExpiry <= time) ApplyResetCards(_resetCards, time);
+        foreach (var plan in Plans) plan.AdvanceTime(time);
+        ProjectQuota();
     }
 
     public void ApplyResetCards(ResetCardsResponse response, DateTimeOffset? now = null)
@@ -236,7 +253,8 @@ public partial class DashboardViewModel : ObservableObject
         OrbText = NeedsLogin ? "登录" : q?.Percent is double percent ? $"{percent:0}%"
             : _subscriptions?.CreditBalanceUsd is decimal balance ? "$" + balance.ToString("0.##", CultureInfo.InvariantCulture) : "—";
         OrbCaption = IsStale ? "离线" : NeedsLogin ? "KRILL" : q is null ? "余额" : "剩余";
-        AccentColor = IsStale || NeedsLogin ? "#8296A3" : q?.Percent < 20 ? "#F3BC73" : "#7CE3CD";
+        CycleReminderText = NeedsLogin ? "" : SelectedPlan?.ReminderText ?? "";
+        AccentColor = IsStale || NeedsLogin ? "#8296A3" : SelectedPlan?.Accent ?? "#7CE3CD";
         OnPropertyChanged(nameof(OrbTooltip));
     }
 

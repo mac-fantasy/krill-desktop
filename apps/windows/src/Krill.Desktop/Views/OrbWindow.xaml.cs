@@ -13,6 +13,7 @@ public partial class OrbWindow : Window
     private bool _dragged;
     private bool _dragging;
     private bool _snapEnabled;
+    private OrbTopmostGuard? _topmostGuard;
     private readonly DispatcherTimer _collapseTimer = new() { Interval = TimeSpan.FromMilliseconds(650) };
     internal OrbDockSide DockSide { get; private set; }
     internal bool IsCollapsed { get; private set; }
@@ -26,7 +27,11 @@ public partial class OrbWindow : Window
     public OrbWindow()
     {
         InitializeComponent();
-        SourceInitialized += (_, _) => WindowPlacement.MakeToolWindow(this, noActivate: true);
+        SourceInitialized += (_, _) =>
+        {
+            WindowPlacement.MakeToolWindow(this, noActivate: true);
+            _topmostGuard = new OrbTopmostGuard(this);
+        };
         _collapseTimer.Tick += (_, _) => { _collapseTimer.Stop(); if (!IsMouseOver && !_tracking && !_dragging && OrbSurface.ContextMenu?.IsOpen != true) CollapseDocked(); };
         DataContextChanged += (_, e) =>
         {
@@ -37,7 +42,7 @@ public partial class OrbWindow : Window
         SizeChanged += (_, _) => UpdateBar();
         OrbSurface.ContextMenu.Closed += (_, _) => ScheduleCollapse();
         IsVisibleChanged += (_, _) => { if (IsVisible) ScheduleCollapse(); else _collapseTimer.Stop(); };
-        Closed += (_, _) => _collapseTimer.Stop();
+        Closed += (_, _) => { _collapseTimer.Stop(); _topmostGuard?.Dispose(); };
     }
     private void ModelChanged(object? sender, PropertyChangedEventArgs e)
     { if (e.PropertyName == nameof(DashboardViewModel.QuotaPercent)) UpdateBar(); }

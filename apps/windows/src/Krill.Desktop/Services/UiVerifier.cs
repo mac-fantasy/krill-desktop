@@ -7,6 +7,8 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Threading;
 using System.Windows.Automation;
 using System.Windows.Input;
+using System.Runtime.InteropServices;
+using System.Windows.Interop;
 using Krill.Desktop.Controls;
 using Krill.Core;
 
@@ -43,6 +45,8 @@ internal static class UiVerifier
         }
         Capture(app.Orb, Path.Combine(output, "orb.png"));
         await VerifyUsageChart(app, output, checks);
+        await VerifyTopmostRecovery(app, checks);
+        await VerifyCycleReminder(app, output, checks);
         foreach (var side in new[] { OrbDockSide.Left, OrbDockSide.Right })
         {
             app.Orb.ExpandDocked();
@@ -153,6 +157,87 @@ internal static class UiVerifier
         await File.WriteAllTextAsync(Path.Combine(output, "verification.json"), JsonSerializer.Serialize(new
         { success = true, mode = "synthetic_demo_no_account_requests", checks, layouts, verifiedAt = DateTimeOffset.UtcNow }, new JsonSerializerOptions { WriteIndented = true }));
     }
+    [DllImport("user32.dll")] private static extern bool SetWindowPos(nint hwnd, nint after, int x, int y, int cx, int cy, uint flags);
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] private static extern nint GetWindowLongPtr(nint hwnd, int index);
+    [DllImport("user32.dll")] private static extern nint GetForegroundWindow();
+    [DllImport("user32.dll")] private static extern nint SendMessage(nint hwnd, int message, nint wParam, nint lParam);
+
+    private static async Task VerifyTopmostRecovery(AppController app, List<string> checks)
+    {
+        var orb = app.Orb;
+        var hwnd = new WindowInteropHelper(orb).Handle;
+        bool IsNativeTopmost() => (GetWindowLongPtr(hwnd, -20).ToInt64() & 8) != 0;
+        void Demote() => SetWindowPos(hwnd, new nint(-2), 0, 0, 0, 0, 0x0213);
+        app.ViewModel.AlwaysOnTop = true;
+        foreach (var collapsed in new[] { false, true })
+        {
+            orb.ConfigureDocking(enabled: true, snapNow: true);
+            if (collapsed) orb.CollapseDocked(); else orb.ExpandDocked();
+            foreach (var message in new[] { (Id: 0x0218, Param: 18), (Id: 0x02B1, Param: 8), (Id: 0x007E, Param: 0) })
+            {
+                Demote();
+                if (IsNativeTopmost() || !orb.Topmost) throw new InvalidOperationException("Could not reproduce native topmost loss.");
+                var anchor = WindowPlacement.ExpandedOrbPosition(orb);
+                var foreground = GetForegroundWindow();
+                SendMessage(hwnd, message.Id, message.Param, 0);
+                await orb.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+                if (!IsNativeTopmost() || foreground != GetForegroundWindow() || anchor != WindowPlacement.ExpandedOrbPosition(orb) || orb.IsCollapsed != collapsed)
+                    throw new InvalidOperationException("Resume/unlock/display recovery changed focus, position or orb shape.");
+            }
+        }
+        Demote();
+        await Task.Delay(2200);
+        if (!IsNativeTopmost()) throw new InvalidOperationException("Periodic native topmost recovery failed.");
+        app.ViewModel.AlwaysOnTop = false;
+        SendMessage(hwnd, 0x02B1, 8, 0);
+        await Task.Delay(2200);
+        if (IsNativeTopmost() || orb.Topmost) throw new InvalidOperationException("Recovery ignored disabled always-on-top preference.");
+        app.ViewModel.AlwaysOnTop = true;
+        orb.Hide(); Demote();
+        SendMessage(hwnd, 0x02B1, 8, 0);
+        await orb.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+        if (orb.IsVisible || IsNativeTopmost()) throw new InvalidOperationException("Recovery raised a hidden orb.");
+        orb.Show();
+        if (!IsNativeTopmost()) throw new InvalidOperationException("Showing the orb did not restore topmost.");
+        orb.ConfigureDocking(enabled: false, snapNow: false);
+        app.ViewModel.AlwaysOnTop = false;
+        checks.Add("topmost_resume_unlock_display_and_timer_preserve_focus_geometry_and_preferences");
+    }
+
+    private static async Task VerifyCycleReminder(AppController app, string output, List<string> checks)
+    {
+        var start = DateTimeOffset.Parse("2099-10-01T00:00:00Z");
+        var subscription = new Subscription { SubscriptionId = 601, Status = "active",
+            Plan = new Plan { Name = "周期提醒样例", BillingType = "usd_weekly" },
+            Quota = new Quota { DailyLimitUsd = 100, RemainingUsd = 80, WindowStartAt = start, WindowResetAt = start.AddDays(10) } };
+        var response = new SubscriptionResponse { Subscriptions = [subscription] };
+        app.ViewModel.ApplyCore(DemoData.Profile, response, demo: true, now: start);
+        if (app.ViewModel.AccentColor != "#7CE3CD") throw new InvalidOperationException("Early cycle should be mint.");
+        app.ViewModel.AdvanceSubscriptionTime(start.AddDays(9.5));
+        if (app.ViewModel.AccentColor != "#FC7F77" || !app.ViewModel.OrbTooltip.Contains("记得使用本周期额度") ||
+            app.ViewModel.OrbText != "80%" || app.ViewModel.PrimaryRemaining != "$80.00" || app.ViewModel.SelectedPlan?.Accent != "#FC7F77")
+            throw new InvalidOperationException("Local cycle clock did not update dashboard, plan and orb.");
+        app.ViewModel.SelectedTab = 0;
+        await app.Panel.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+        Capture(app.Panel, Path.Combine(output, "cycle-red.png"));
+        Capture(app.Orb, Path.Combine(output, "orb-cycle-red.png"));
+        app.Orb.ConfigureDocking(enabled: true, snapNow: true); app.Orb.CollapseDocked();
+        await app.Orb.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+        Capture(app.Orb, Path.Combine(output, "orb-docked-cycle-red.png"));
+        app.Orb.ConfigureDocking(enabled: false, snapNow: false);
+        app.ViewModel.AdvanceSubscriptionTime(start.AddDays(10));
+        if (app.ViewModel.AccentColor != "#7CE3CD" || app.ViewModel.CycleReminderText != "周期已结束，等待同步新额度" || app.ViewModel.PrimaryRemaining != "$80.00")
+            throw new InvalidOperationException("Old cycle warning persisted or invented a refreshed balance.");
+        subscription.Quota.WindowStartAt = start.AddDays(10); subscription.Quota.WindowResetAt = start.AddDays(20); subscription.Quota.RemainingUsd = 100;
+        app.ViewModel.ApplyCore(DemoData.Profile, response, demo: true, now: start.AddDays(10));
+        if (app.ViewModel.AccentColor != "#7CE3CD" || app.ViewModel.OrbText != "100%")
+            throw new InvalidOperationException("New cycle did not restore the normal UI.");
+        app.ViewModel.ClearAccount();
+        if (app.ViewModel.CycleReminderText != "") throw new InvalidOperationException("Signout retained cycle reminder.");
+        app.UseDemo();
+        checks.Add("cycle_clock_updates_orb_bar_plan_and_dashboard_and_resets_on_new_cycle");
+    }
+
     private static void VerifySettingsCompatibility(string directory)
     {
         var probe = Path.Combine(directory, "preference-compatibility");

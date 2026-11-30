@@ -4,6 +4,17 @@ import XCTest
 
 final class MenuBarIconTests: XCTestCase {
     @MainActor
+    func testCycleWarningUsesRealColorEvenWhenPercentageTextIsHidden() throws {
+        let red = NSColor(srgbRed: 252.0 / 255, green: 127.0 / 255, blue: 119.0 / 255, alpha: 1)
+        let image = MenuBarIcon.image(percent: 80, needsLogin: false, isStale: false, tint: red)
+        XCTAssertFalse(image.isTemplate)
+        let data = try XCTUnwrap(image.tiffRepresentation)
+        let bitmap = try XCTUnwrap(NSBitmapImageRep(data: data))
+        let colors = (0..<bitmap.pixelsHigh).flatMap { y in (0..<bitmap.pixelsWide).compactMap { bitmap.colorAt(x: $0, y: y)?.usingColorSpace(.deviceRGB) } }
+        XCTAssertGreaterThan(colors.filter { $0.alphaComponent > 0.8 && $0.redComponent > $0.greenComponent + 0.2 }.count, 20)
+        XCTAssertTrue(MenuBarIcon.image(percent: 80, needsLogin: false, isStale: false).isTemplate)
+    }
+    @MainActor
     func testProgressFillsClockwiseAndKeepsLogo() async throws {
         let empty = try alpha(percent: 0)
         let quarter = try alpha(percent: 25)

@@ -5,9 +5,11 @@ Krill 个人账号用量助手，提供 Windows 与 macOS 两套原生客户端�
 - **Windows**：C# / .NET 10 / WPF，桌面悬浮球，支持贴边收成进度竖条，点击展开详情。
 - **macOS**：Swift 6 / AppKit / SwiftUI，菜单栏磷虾 Logo 与额度进度环，点击展开详情面板。macOS 14 起运行；macOS 26 上可为导航与工具按钮使用 Liquid Glass。
 
-`0.2.1` 已恢复 C# / WPF 和 Swift / SwiftUI 客户端，并移除 GPUI 重构代码与构建工具。macOS 恢复 macOS 14+、Apple Silicon / Intel 通用包；已安装 `0.2.0` 的用户可检查更新返回原生版本，账号和设置沿用原位置。
+`0.2.2` 修复 Windows 悬浮球在唤醒 / 解锁后的置顶恢复，并在两端增加临近额度重置的渐变提醒。客户端使用 C# / WPF 和 Swift / SwiftUI，macOS 支持 14+、Apple Silicon / Intel 通用包；已安装 `0.2.0` 的用户可检查更新返回原生版本，账号和设置沿用原位置。
 
 两端均显示个人资料、套餐周期剩余、充值余额、福利余额、结转额度、今日请求、缓存率、思考 Tokens、请求速率、重置卡状态和公告，支持官网现有的任意登录方式（包括 Apple → GitHub 等二次登录），并可跳转官网管理账号。月卡额度用尽或到期后自动切换其他生效月卡，并将不可用卡片置灰。详情面板沿用相同的五个页签与深色薄荷绿配色。
+
+额度周期过半后，Windows 悬浮球 / 贴边竖条和 macOS 菜单栏开始逐渐偏橙，最后 20% 时间向红色过渡，详情显示距重置的倒计时，提醒及时使用本周期额度；新周期恢复正常。Windows 悬浮球在睡眠唤醒或解锁后会恢复置顶，并在可见期间定时维持层级。
 
 macOS 已在 Apple Silicon / Apple Swift 6.4 环境通过测试、Release 编译和 ad-hoc 签名检查。应用使用 AppKit 生命周期，启动仅常驻菜单栏；详情面板使用 SwiftUI。真实账号登录、旧版 macOS 与 Intel 架构仍需验收，具体边界见 [macOS 开发文档](docs/macos.md)。
 

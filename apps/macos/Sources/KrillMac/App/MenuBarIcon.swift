@@ -2,17 +2,18 @@ import AppKit
 
 @MainActor
 enum MenuBarIcon {
-    static func image(percent: Double?, needsLogin: Bool, isStale: Bool) -> NSImage {
+    static func image(percent: Double?, needsLogin: Bool, isStale: Bool, tint: NSColor? = nil) -> NSImage {
         let progress = needsLogin ? nil : percent.flatMap { $0.isFinite ? min(100, max(0, $0)) : nil }
         let image = NSImage(size: NSSize(width: 22, height: 22), flipped: false) { rect in
             let center = NSPoint(x: rect.midX, y: rect.midY)
             let ring = NSRect(x: center.x - 9, y: center.y - 9, width: 18, height: 18)
             let track = NSBezierPath(ovalIn: ring)
             track.lineWidth = 1.8
-            NSColor.black.withAlphaComponent(0.22).setStroke()
+            let ink = tint ?? NSColor.black
+            ink.withAlphaComponent(0.22).setStroke()
             track.stroke()
 
-            NSColor.black.setStroke()
+            ink.setStroke()
             if let progress, progress > 0 {
                 let arc = NSBezierPath()
                 arc.lineWidth = 1.8; arc.lineCapStyle = .round
@@ -21,7 +22,7 @@ enum MenuBarIcon {
                 arc.stroke()
             }
 
-            drawKrill(at: center)
+            drawKrill(at: center, color: ink)
             if needsLogin || isStale {
                 let badge = NSRect(x: center.x + 5, y: center.y - 10, width: 4, height: 4)
                 let dot = NSBezierPath(ovalIn: badge)
@@ -32,17 +33,17 @@ enum MenuBarIcon {
                 NSBezierPath(ovalIn: badge.insetBy(dx: -0.8, dy: -0.8)).fill()
                 NSGraphicsContext.restoreGraphicsState()
                 if needsLogin {
-                    dot.lineWidth = 1; NSColor.black.setStroke(); dot.stroke()
-                } else { NSColor.black.setFill(); dot.fill() }
+                    dot.lineWidth = 1; ink.setStroke(); dot.stroke()
+                } else { ink.setFill(); dot.fill() }
             }
             return true
         }
         // Template images use their alpha mask, including the translucent track, in either appearance.
-        image.isTemplate = true
+        image.isTemplate = tint == nil
         return image
     }
 
-    private static func drawKrill(at center: NSPoint) {
+    private static func drawKrill(at center: NSPoint, color: NSColor) {
         // Keep the app icon's segmented silhouette; a cutout eye survives menu-bar scaling.
         let body = NSBezierPath()
         body.move(to: NSPoint(x: 331, y: 112))
@@ -80,8 +81,8 @@ enum MenuBarIcon {
         var scaled = transform
         scaled.scale(x: 0.023, y: -0.023)
         body.transform(using: scaled); antennae.transform(using: scaled)
-        NSColor.black.setFill(); body.fill()
+        color.setFill(); body.fill()
         antennae.lineWidth = 0.6; antennae.lineCapStyle = .round
-        NSColor.black.setStroke(); antennae.stroke()
+        color.setStroke(); antennae.stroke()
     }
 }

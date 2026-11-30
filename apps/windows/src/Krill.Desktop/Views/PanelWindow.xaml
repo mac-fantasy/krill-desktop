@@ -80,19 +80,20 @@
                                 </StackPanel>
                                 <Button Grid.Column="2" Content="账户 ↗" Style="{StaticResource GhostButton}" Command="{Binding OpenWebsiteCommand}" CommandParameter="/app/account" FontSize="11" Padding="7,5" />
                             </Grid>
-                            <Border CornerRadius="18" BorderBrush="#35534F" BorderThickness="1" Padding="20,19" Margin="0,0,0,12">
+                            <Border CornerRadius="18" BorderBrush="{Binding AccentColor}" BorderThickness="1" Padding="20,19" Margin="0,0,0,12">
                                 <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1D3838" /><GradientStop Color="#172930" Offset="1" /></LinearGradientBrush></Border.Background>
                                 <Grid>
                                     <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="104" /></Grid.ColumnDefinitions>
                                     <StackPanel>
                                         <TextBlock Text="{Binding PrimaryCycle}" FontSize="12" Foreground="#A7C9C2" />
-                                        <TextBlock Text="{Binding PrimaryRemaining}" FontSize="37" FontWeight="SemiBold" Foreground="#A3F1DC" Margin="-2,8,0,3" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{Binding PrimaryRemaining}" FontSize="37" FontWeight="SemiBold" Foreground="{Binding AccentColor}" Margin="-2,8,0,3" TextTrimming="CharacterEllipsis" />
                                         <TextBlock Text="{Binding PrimaryPlanName}" FontSize="12" Foreground="#CCDDDA" TextTrimming="CharacterEllipsis" />
                                         <TextBlock Text="{Binding PrimaryReset}" FontSize="10" Foreground="#89A9A6" Margin="0,13,0,0" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{Binding CycleReminderText}" FontSize="11" Foreground="{Binding AccentColor}" Margin="0,8,0,0" TextWrapping="Wrap" />
                                     </StackPanel>
                                     <Grid Grid.Column="1" Width="98" Height="98" VerticalAlignment="Center">
                                         <c:QuotaRing Value="{Binding QuotaPercent}" Stroke="{Binding AccentColor}" Thickness="5" />
-                                        <StackPanel VerticalAlignment="Center"><TextBlock Text="{Binding QuotaPercentText}" FontSize="23" FontWeight="SemiBold" HorizontalAlignment="Center" Foreground="#B7F4E5" /><TextBlock Text="周期剩余" FontSize="10" Foreground="#8EB8AF" HorizontalAlignment="Center" Margin="0,2,0,0" /></StackPanel>
+                                        <StackPanel VerticalAlignment="Center"><TextBlock Text="{Binding QuotaPercentText}" FontSize="23" FontWeight="SemiBold" HorizontalAlignment="Center" Foreground="{Binding AccentColor}" /><TextBlock Text="周期剩余" FontSize="10" Foreground="#8EB8AF" HorizontalAlignment="Center" Margin="0,2,0,0" /></StackPanel>
                                     </Grid>
                                 </Grid>
                             </Border>
@@ -137,6 +138,7 @@
                                         <DockPanel><TextBlock Text="{Binding Limit, StringFormat=上限 {0}}" DockPanel.Dock="Right" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" FontSize="11" /><TextBlock Text="{Binding Remaining}" FontSize="26" FontWeight="SemiBold" Foreground="{Binding Accent}" /></DockPanel>
                                         <ProgressBar Style="{StaticResource QuotaBar}" Foreground="{Binding Accent}" Value="{Binding Percent, Mode=OneWay}" Margin="0,12,0,12" />
                                         <TextBlock Text="{Binding Used, StringFormat=已用 {0}}" Style="{StaticResource Muted}" />
+                                        <TextBlock Text="{Binding ReminderText}" FontSize="11" Foreground="{Binding Accent}" TextWrapping="Wrap" Margin="0,8,0,0" />
                                         <StackPanel Visibility="{Binding IsRequestCount, Converter={StaticResource BoolVisibility}}" Margin="0,12,0,0">
                                             <TextBlock Text="狂蹬卡 / 按次额度 · 账号共享限额" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,10" />
                                             <ItemsControl ItemsSource="{Binding RequestWindows}"><ItemsControl.ItemTemplate><DataTemplate><StackPanel Margin="0,0,0,10">

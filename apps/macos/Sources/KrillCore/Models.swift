@@ -132,6 +132,7 @@ public struct Quota: Decodable, Sendable {
     public var usedUsd: Decimal?
     public var remainingUsd: Decimal?
     public var forwardedRemainingUsd: Decimal?
+    public var windowStartAt: Date?
     public var windowResetAt: Date?
     public var limitCredits: Decimal?
     public var usedCredits: Decimal?
@@ -140,7 +141,7 @@ public struct Quota: Decodable, Sendable {
     public var usedRequests: Int64?
     public var remainingRequests: Int64?
     enum CodingKeys: String, CodingKey {
-        case dailyLimitUsd, usedUsd, remainingUsd, forwardedRemainingUsd, windowResetAt
+        case dailyLimitUsd, usedUsd, remainingUsd, forwardedRemainingUsd, windowStartAt, windowResetAt
         case limitCredits, usedCredits, remainingCredits, limitRequests, usedRequests, remainingRequests
     }
     public init() {}
@@ -148,6 +149,7 @@ public struct Quota: Decodable, Sendable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         dailyLimitUsd = try c.decimal(.dailyLimitUsd); usedUsd = try c.decimal(.usedUsd)
         remainingUsd = try c.decimal(.remainingUsd); forwardedRemainingUsd = try c.decimal(.forwardedRemainingUsd)
+        windowStartAt = try c.decodeIfPresent(Date.self, forKey: .windowStartAt)
         windowResetAt = try c.decodeIfPresent(Date.self, forKey: .windowResetAt)
         limitCredits = try c.decimal(.limitCredits); usedCredits = try c.decimal(.usedCredits)
         remainingCredits = try c.decimal(.remainingCredits)

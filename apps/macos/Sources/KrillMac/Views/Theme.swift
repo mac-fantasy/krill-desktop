@@ -7,11 +7,20 @@ enum KrillTheme {
     static let amber = Color(red: 0.953, green: 0.737, blue: 0.451)
     static let muted = Color(red: 0.56, green: 0.66, blue: 0.71)
     static let border = Color.white.opacity(0.085)
+    static func color(hex: String) -> Color {
+        let value = UInt32(hex.dropFirst(), radix: 16) ?? 0x7CE3CD
+        return Color(red: Double((value >> 16) & 0xff) / 255, green: Double((value >> 8) & 0xff) / 255, blue: Double(value & 0xff) / 255)
+    }
 }
 
 extension ColorStyle {
     var color: Color {
-        switch self { case .mint: KrillTheme.mint; case .amber: KrillTheme.amber; case .muted: KrillTheme.muted }
+        switch self {
+        case .mint: KrillTheme.mint
+        case .amber: KrillTheme.amber
+        case .muted: KrillTheme.muted
+        case .cycle(let hex): KrillTheme.color(hex: hex)
+        }
     }
 }
 

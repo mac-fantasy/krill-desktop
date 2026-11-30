@@ -6,6 +6,26 @@ using Krill.Core;
 
 var tests = new (string Name, Func<Task> Run)[]
 {
+    ("Cycle reminders share gradual colors, reset boundaries and cadence rules with macOS", () => Sync(() =>
+    {
+        using var fixture = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "cycle-reminder.json")));
+        foreach (var item in fixture.RootElement.EnumerateArray())
+        {
+            var subscription = item.GetProperty("subscription").Deserialize<Subscription>(KrillJson.Options)!;
+            var shared = item.GetProperty("shared").Deserialize<RequestCountQuota>(KrillJson.Options);
+            var reminder = CycleReminder.From(subscription, shared, item.GetProperty("now").GetDateTimeOffset());
+            if (item.GetProperty("expected_progress").ValueKind == JsonValueKind.Null) { Equal(null, reminder); continue; }
+            if (reminder is null || Math.Abs(reminder.Progress - item.GetProperty("expected_progress").GetDouble()) > 0.000001)
+                throw new InvalidOperationException(item.GetProperty("name").GetString());
+            Equal(item.GetProperty("expected_color").GetString(), reminder.AccentHex());
+            Equal(item.GetProperty("expected_warning").GetBoolean(), reminder.IsWarning);
+            Equal(false, string.IsNullOrEmpty(reminder.Text));
+        }
+        var request = new Subscription { Status = "active", Plan = new Plan { BillingType = "request_count" } };
+        var localNow = new DateTimeOffset(new DateTime(2099, 10, 3, 12, 0, 0, DateTimeKind.Local));
+        var local = CycleReminder.From(request, new RequestCountQuota { CycleStart = "2099-10-01", CycleEnd = "2099-10-11" }, localNow)!;
+        Equal(0.25, local.Progress); Equal("#F3BC73", local.AccentHex(lowQuota: true));
+    })),
     ("Usage chart sorts before taking the latest 48 buckets and keeps local time ticks", () => Sync(() =>
     {
         var start = DateTimeOffset.Parse("2026-11-10T23:00:00Z", CultureInfo.InvariantCulture);

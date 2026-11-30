@@ -17,6 +17,7 @@ final class DashboardStore: ObservableObject {
     @Published private(set) var profile: UserProfile?
     @Published private(set) var subscriptions: SubscriptionResponse?
     @Published private(set) var subscriptionDate = Date()
+    @Published private(set) var reminderDate = Date()
     @Published private(set) var stats: RequestStats?
     @Published private(set) var resetCards: [ResetCard] = []
     @Published private(set) var resetCardsNote = "连接后加载重置卡。"
@@ -75,7 +76,17 @@ final class DashboardStore: ObservableObject {
     }
     var percent: Double? { quota?.percent }
     var hasData: Bool { subscriptions != nil }
-    var accent: ColorStyle { isStale || needsLogin ? .muted : (percent.map { $0 < 20 } ?? false) ? .amber : .mint }
+    var cycleReminder: CycleReminder? { reminder(for: selectedPlan) }
+    func reminder(for plan: KrillCore.Subscription?) -> CycleReminder? {
+        CycleReminder(subscription: plan, shared: subscriptions?.requestCountQuota, at: reminderDate)
+    }
+    var accent: ColorStyle {
+        if isStale || needsLogin { return .muted }
+        let low = percent.map { $0 < 20 } ?? false
+        return cycleReminder.map { .cycle($0.accentHex(lowQuota: low)) } ?? (low ? .amber : .mint)
+    }
+    var cycleReminderText: String { needsLogin ? "" : cycleReminder?.text ?? "" }
+    var hasCycleWarning: Bool { !isStale && !needsLogin && cycleReminder?.isWarning == true }
     var primaryRemaining: String { quota.map { $0.amount($0.remaining) } ?? DisplayFormat.money(subscriptions?.creditBalanceUsd) }
     var statusTitle: String { isDemo ? "演示模式" : needsLogin ? (isStale ? "需要重新登录" : "尚未连接") : isStale ? "暂时无法同步" : "已连接" }
     var menuText: String {
@@ -85,7 +96,7 @@ final class DashboardStore: ObservableObject {
         return DisplayFormat.money(subscriptions?.creditBalanceUsd)
     }
     var menuTooltip: String {
-        "Krill Desktop\n\(selectedPlan?.plan.name ?? "充值余额") · \(primaryRemaining)\n\(statusTitle) · \(DisplayFormat.date(updatedAt))"
+        "Krill Desktop\n\(selectedPlan?.plan.name ?? "充值余额") · \(primaryRemaining)\n\(cycleReminderText)\n\(statusTitle) · \(DisplayFormat.date(updatedAt))"
     }
     var unreadCount: Int { announcements.filter { $0.id > preferences.lastReadAnnouncementID }.count }
 
@@ -105,7 +116,9 @@ final class DashboardStore: ObservableObject {
             }
         }
         wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
-            Task { @MainActor [weak self] in self?.requestRefresh() }
+            Task { @MainActor [weak self] in
+                self?.advanceSubscriptionTime(); self?.advanceResetCardTime(); self?.requestRefresh()
+            }
         }
     }
     func stop() {
@@ -188,10 +201,17 @@ final class DashboardStore: ObservableObject {
         let wasMonthly = selectedPlan?.isMonthly ?? false
         subscriptions = response
         reconcileSelection(at: now, preferredWasMonthly: wasMonthly)
+        reminderDate = now
     }
     func advanceSubscriptionTime(at now: Date = Date()) {
-        guard let nextSubscriptionTransition, now >= nextSubscriptionTransition else { return }
-        reconcileSelection(at: now, preferredWasMonthly: selectedPlan?.isMonthly ?? false)
+        if let nextSubscriptionTransition, now >= nextSubscriptionTransition {
+            reconcileSelection(at: now, preferredWasMonthly: selectedPlan?.isMonthly ?? false)
+        }
+        // Minute updates keep the menu bar quiet; crossing the deadline updates immediately.
+        let crossedReset = cycleReminder.map { $0.remaining > 0 && $0.remaining <= now.timeIntervalSince(reminderDate) } ?? false
+        if floor(now.timeIntervalSince1970 / 60) != floor(reminderDate.timeIntervalSince1970 / 60) || crossedReset {
+            reminderDate = now
+        }
     }
     private func reconcileSelection(at now: Date, preferredWasMonthly: Bool) {
         subscriptionDate = now
@@ -256,4 +276,4 @@ final class DashboardStore: ObservableObject {
 }
 
 enum WebsitePath: String { case account = "/app", plans = "/app/shop", logs = "/app/logs", announcements = "/app/announcements" }
-enum ColorStyle { case mint, amber, muted }
+enum ColorStyle { case mint, amber, muted, cycle(String) }

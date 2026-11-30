@@ -119,7 +119,12 @@ struct DashboardView: View {
                     Spacer()
                     if let forwarded = store.quota?.forwarded, forwarded > 0 { Text("另有结转 \(DisplayFormat.money(forwarded))").foregroundStyle(KrillTheme.mint) }
                 }.font(.system(size: 10)).foregroundStyle(KrillTheme.muted)
+                if !store.cycleReminderText.isEmpty {
+                    Text(store.cycleReminderText).font(.system(size: 11)).foregroundStyle(store.accent.color)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
+            .overlay(RoundedRectangle(cornerRadius: 15).strokeBorder(store.accent.color.opacity(0.6)))
             HStack(spacing: 12) {
                 Metric(title: "充值余额 / USD", value: DisplayFormat.money(store.subscriptions?.creditBalanceUsd))
                 Metric(title: "福利余额 / USD", value: DisplayFormat.money(store.subscriptions?.welfareBalanceUsd))
@@ -158,7 +163,9 @@ struct DashboardView: View {
         let quota = QuotaProjection(plan, requestCountQuota: store.subscriptions?.requestCountQuota)
         let state = plan.availability(at: store.subscriptionDate)
         let available = state == .available
-        let accent = available ? KrillTheme.mint : KrillTheme.muted
+        let reminder = store.reminder(for: plan)
+        let low = quota.percent.map { $0 < 20 } ?? false
+        let accent = available ? reminder.map { KrillTheme.color(hex: $0.accentHex(lowQuota: low)) } ?? (low ? KrillTheme.amber : KrillTheme.mint) : KrillTheme.muted
         return Card {
             HStack(alignment: .top) {
                 Text(plan.plan.name).fontWeight(.semibold)
@@ -175,6 +182,9 @@ struct DashboardView: View {
             ProgressView(value: quota.percent ?? 0, total: 100).tint(accent)
                 .accessibilityLabel("剩余额度").accessibilityValue(quota.percent.map { String(format: "%.0f%%", $0) } ?? "未知")
             Text("已用 \(quota.amount(quota.used))").font(.system(size: 11)).foregroundStyle(KrillTheme.muted)
+            if let reminder {
+                Text(reminder.text).font(.system(size: 11)).foregroundStyle(accent)
+            }
             if plan.plan.billingType == "request_count" {
                 Text("狂蹬卡 / 按次额度 · 账号共享限额").font(.system(size: 11)).foregroundStyle(KrillTheme.muted)
                 ForEach(requestWindows(for: plan)) { window in
